@@ -24,12 +24,15 @@ SSH_PORT=${SSH_PORT:-2322}
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 work="$here/work"
 box="$here/openbsd-$VERSION-$ARCH-libvirt.box"
+# Two CPUs make the installer pick bsd.mp, nested KVM hangs an SMP guest
 if [ "$(uname -s)" = Darwin ]; then
   accel=hvf
+  smp=2
   code_fw="$(brew --prefix qemu)/share/qemu/edk2-aarch64-code.fd"
   vars_fw="$(brew --prefix qemu)/share/qemu/edk2-arm-vars.fd"
 else
   accel=kvm
+  smp=1
   code_fw=/usr/share/AAVMF/AAVMF_CODE.no-secboot.fd
   vars_fw=/usr/share/AAVMF/AAVMF_VARS.fd
 fi
@@ -106,7 +109,7 @@ echo "== install (serial-driven autoinstall) =="
 # sd0 (bootloader reads /bsd from it); the 20G target is sd1.
 run_installer() {
   qemu-system-aarch64 \
-    -machine virt,gic-version=3 -accel "$accel" -cpu host -smp 1 -m 2048 \
+    -machine virt,gic-version=3 -accel "$accel" -cpu host -smp "$smp" -m 2048 \
     -drive if=pflash,format=raw,readonly=on,file="$code_fw" \
     -drive if=pflash,format=raw,file=vars.fd \
     -netdev user,id=net0 -device virtio-net-pci,netdev=net0,vectors=0 \
@@ -127,7 +130,7 @@ cp "$vars_fw" vars-prov.fd
 chmod +w vars-prov.fd
 rm -f serial-prov.log qemu.pid
 qemu-system-aarch64 \
-  -machine virt,gic-version=3 -accel "$accel" -cpu host -smp 1 -m 4096 \
+  -machine virt,gic-version=3 -accel "$accel" -cpu host -smp "$smp" -m 4096 \
   -drive if=pflash,format=raw,readonly=on,file="$code_fw" \
   -drive if=pflash,format=raw,file=vars-prov.fd \
   -netdev user,id=net0,hostfwd=tcp:127.0.0.1:$SSH_PORT-:22 \
