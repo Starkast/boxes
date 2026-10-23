@@ -27,7 +27,13 @@ code_fw=/usr/share/AAVMF/AAVMF_CODE.no-secboot.fd
 vars_fw=/usr/share/AAVMF/AAVMF_VARS.fd
 ssh_opts="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10"
 
-qmp_vm() { pidfile=$1; [ -f "$pidfile" ] && kill "$(cat "$pidfile")" 2>/dev/null || true; }
+qmp_vm() {
+  pidfile=$1
+  [ -f "$pidfile" ] || return 0
+  pid=$(cat "$pidfile")
+  kill "$pid" 2>/dev/null || return 0
+  while kill -0 "$pid" 2>/dev/null; do sleep 1; done
+}
 cleanup() {
   qmp_vm "$work/qemu.pid"
   [ -n "${http_pid:-}" ] && kill "$http_pid" 2>/dev/null || true
@@ -124,13 +130,14 @@ echo "waiting for sshd ..."
 i=0
 until sshpass -p vagrant ssh $ssh_opts -p "$SSH_PORT" root@127.0.0.1 true 2>/dev/null; do
   i=$((i + 1)); [ "$i" -gt 60 ] && { echo "sshd timeout"; exit 1; }
+  sleep 5
 done
 for s in postinstall.sh vagrant.sh minimize.sh; do
   echo "-- $s --"
   sshpass -p vagrant ssh $ssh_opts -p "$SSH_PORT" root@127.0.0.1 'sh -es' < "$here/../scripts/$s"
 done
 sshpass -p vagrant ssh $ssh_opts -p "$SSH_PORT" root@127.0.0.1 'halt -p' 2>/dev/null || true
-i=0; while kill -0 "$(cat qemu.pid 2>/dev/null)" 2>/dev/null; do i=$((i + 1)); [ "$i" -gt 60 ] && break; done
+i=0; while kill -0 "$(cat qemu.pid 2>/dev/null)" 2>/dev/null; do i=$((i + 1)); [ "$i" -gt 60 ] && break; sleep 1; done
 
 echo "== package the libvirt box =="
 pkg="$work/pkg"
