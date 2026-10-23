@@ -18,7 +18,7 @@ VERSION="$MAJOR.$MINOR"
 MIRROR="https://cdn.openbsd.org"
 DISK_GB=20
 HTTP_PORT=8000
-SSH_PORT=2222
+SSH_PORT=${SSH_PORT:-2322}
 
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 work="$here/work"
