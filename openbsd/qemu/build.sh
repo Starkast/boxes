@@ -3,12 +3,13 @@
 #
 # Unlike the VirtualBox (amd64) and VMware Fusion (arm64) templates, this runs
 # headless on a Linux/KVM host, so it works in CI or on a Linux dev box (incl.
-# nested-virt VMs). It boots the miniroot installer, drives an unattended
-# install over the serial console (see install.py), provisions over SSH, and
-# packages the qcow2 as a libvirt box.
+# nested-virt VMs), or on an Apple Silicon Mac with HVF. It boots the miniroot
+# installer, drives an unattended install over the serial console (see
+# install.py), provisions over SSH, and packages the qcow2 as a libvirt box.
 #
 # Requirements (Debian/Ubuntu): qemu-system-arm qemu-utils qemu-efi-aarch64
-# signify-openbsd signify-openbsd-keys sshpass, and access to /dev/kvm.
+# signify-openbsd signify-openbsd-keys, and access to /dev/kvm.
+# Requirements (macOS): brew install qemu
 set -eu
 
 MAJOR=7
@@ -23,9 +24,16 @@ SSH_PORT=${SSH_PORT:-2322}
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 work="$here/work"
 box="$here/openbsd-$VERSION-$ARCH-libvirt.box"
-code_fw=/usr/share/AAVMF/AAVMF_CODE.no-secboot.fd
-vars_fw=/usr/share/AAVMF/AAVMF_VARS.fd
-ssh_opts="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10"
+if [ "$(uname -s)" = Darwin ]; then
+  accel=hvf
+  code_fw="$(brew --prefix qemu)/share/qemu/edk2-aarch64-code.fd"
+  vars_fw="$(brew --prefix qemu)/share/qemu/edk2-arm-vars.fd"
+else
+  accel=kvm
+  code_fw=/usr/share/AAVMF/AAVMF_CODE.no-secboot.fd
+  vars_fw=/usr/share/AAVMF/AAVMF_VARS.fd
+fi
+ssh_opts="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 -o IdentitiesOnly=yes -i $work/id_ed25519"
 
 qmp_vm() {
   pidfile=$1
@@ -57,8 +65,10 @@ else
     { echo "checksum mismatch"; exit 1; }
 fi
 
-echo "== prepare disks =="
+echo "== prepare disks and build key =="
 qemu-img create -f qcow2 disk.qcow2 "${DISK_GB}G" >/dev/null
+rm -f id_ed25519 id_ed25519.pub
+ssh-keygen -q -t ed25519 -N '' -f id_ed25519
 cp "$vars_fw" vars.fd
 chmod +w vars.fd
 
@@ -78,6 +88,7 @@ Password for root = vagrant
 Setup a user = vagrant
 Password for user = vagrant
 Allow root ssh login = yes
+Public ssh key for root account = $(cat id_ed25519.pub)
 What timezone are you in = UTC
 Location of sets = http
 HTTP Server = ${MIRROR#https://}
@@ -95,7 +106,7 @@ echo "== install (serial-driven autoinstall) =="
 # sd0 (bootloader reads /bsd from it); the 20G target is sd1.
 run_installer() {
   qemu-system-aarch64 \
-    -machine virt,gic-version=3 -accel kvm -cpu host -smp 1 -m 2048 \
+    -machine virt,gic-version=3 -accel "$accel" -cpu host -smp 1 -m 2048 \
     -drive if=pflash,format=raw,readonly=on,file="$code_fw" \
     -drive if=pflash,format=raw,file=vars.fd \
     -netdev user,id=net0 -device virtio-net-pci,netdev=net0,vectors=0 \
@@ -116,7 +127,7 @@ cp "$vars_fw" vars-prov.fd
 chmod +w vars-prov.fd
 rm -f serial-prov.log qemu.pid
 qemu-system-aarch64 \
-  -machine virt,gic-version=3 -accel kvm -cpu host -smp 1 -m 4096 \
+  -machine virt,gic-version=3 -accel "$accel" -cpu host -smp 1 -m 4096 \
   -drive if=pflash,format=raw,readonly=on,file="$code_fw" \
   -drive if=pflash,format=raw,file=vars-prov.fd \
   -netdev user,id=net0,hostfwd=tcp:127.0.0.1:$SSH_PORT-:22 \
@@ -128,15 +139,15 @@ qemu-system-aarch64 \
 
 echo "waiting for sshd ..."
 i=0
-until sshpass -p vagrant ssh $ssh_opts -p "$SSH_PORT" root@127.0.0.1 true 2>/dev/null; do
+until ssh $ssh_opts -p "$SSH_PORT" root@127.0.0.1 true 2>/dev/null; do
   i=$((i + 1)); [ "$i" -gt 60 ] && { echo "sshd timeout"; exit 1; }
   sleep 5
 done
 for s in postinstall.sh vagrant.sh minimize.sh; do
   echo "-- $s --"
-  sshpass -p vagrant ssh $ssh_opts -p "$SSH_PORT" root@127.0.0.1 'sh -es' < "$here/../scripts/$s"
+  ssh $ssh_opts -p "$SSH_PORT" root@127.0.0.1 'sh -es' < "$here/../scripts/$s"
 done
-sshpass -p vagrant ssh $ssh_opts -p "$SSH_PORT" root@127.0.0.1 'halt -p' 2>/dev/null || true
+ssh $ssh_opts -p "$SSH_PORT" root@127.0.0.1 'halt -p' 2>/dev/null || true
 i=0; while kill -0 "$(cat qemu.pid 2>/dev/null)" 2>/dev/null; do i=$((i + 1)); [ "$i" -gt 60 ] && break; sleep 1; done
 
 echo "== package the libvirt box =="
