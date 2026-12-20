@@ -159,5 +159,5 @@ rm -rf "$pkg"; mkdir -p "$pkg"
 qemu-img convert -c -O qcow2 disk.qcow2 "$pkg/box.img"
 printf '{\n  "provider": "libvirt",\n  "format": "qcow2",\n  "virtual_size": %d\n}\n' "$DISK_GB" > "$pkg/metadata.json"
 cp "$here/Vagrantfile.template" "$pkg/Vagrantfile"
-tar -C "$pkg" -czf "$box" ./metadata.json ./Vagrantfile ./box.img
+tar -C "$pkg" --no-xattrs -czf "$box" ./metadata.json ./Vagrantfile ./box.img
 echo "built $box"
