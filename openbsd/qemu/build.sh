@@ -12,8 +12,8 @@
 # Requirements (macOS): brew install qemu
 set -eu
 
-MAJOR=7
-MINOR=8
+MAJOR=8
+MINOR=0
 ARCH=arm64
 VERSION="$MAJOR.$MINOR"
 MIRROR="https://cdn.openbsd.org"

@@ -30,7 +30,7 @@ Without signify-openbsd-keys the miniroot is only checked against `SHA256`.
 It produces `openbsd-<version>-arm64-libvirt.box`. Add it and boot a VM with any
 Vagrantfile that selects the libvirt provider:
 
-    vagrant box add --name starkast/openbsd-7.8 openbsd-7.8-arm64-libvirt.box
+    vagrant box add --name starkast/openbsd-8.0 openbsd-8.0-arm64-libvirt.box
     vagrant up --provider=libvirt
 
 ## How it works
