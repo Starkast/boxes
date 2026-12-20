@@ -150,7 +150,7 @@ for s in postinstall.sh vagrant.sh minimize.sh; do
   echo "-- $s --"
   ssh $ssh_opts -p "$SSH_PORT" root@127.0.0.1 'sh -es' < "$here/../scripts/$s"
 done
-ssh $ssh_opts -p "$SSH_PORT" root@127.0.0.1 'halt -p' 2>/dev/null || true
+ssh $ssh_opts -p "$SSH_PORT" root@127.0.0.1 'rm /root/.ssh/authorized_keys && halt -p' 2>/dev/null || true
 i=0; while kill -0 "$(cat qemu.pid 2>/dev/null)" 2>/dev/null; do i=$((i + 1)); [ "$i" -gt 60 ] && break; sleep 1; done
 
 echo "== package the libvirt box =="
